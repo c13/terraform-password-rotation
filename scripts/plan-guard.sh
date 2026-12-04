@@ -10,6 +10,10 @@
 #   2. A plan must not regenerate the password in the active slot. Set
 #      ALLOW_ACTIVE_ROTATION=true to allow it on purpose (e.g. the active
 #      password leaked, or `length` was changed).
+#   3. A plan that changes a password slot must also contain the module's
+#      terraform_data.active_slot marker. Without it (e.g. `-target` on a
+#      slot) the guard cannot tell which slot is active, so it fails
+#      closed instead of letting the plan through.
 #
 # Terraform cannot compare new inputs with previously applied ones at plan
 # time, but the plan JSON carries both the prior and the planned values,
@@ -34,21 +38,27 @@ input="${1:--}"
 allow_active="${ALLOW_ACTIVE_ROTATION:-false}"
 
 # One object per dual-password module instance, identified by its
-# terraform_data.active_slot marker.
+# terraform_data.active_slot marker or its random_password.slot resources.
 report="$(jq -e -c --arg allow_active "$allow_active" '
   def replaced: (.change.actions | index("delete")) and (.change.actions | index("create"));
 
+  def slot: .type == "random_password" and .name == "slot";
+  def marker: .type == "terraform_data" and .name == "active_slot";
+
   (.resource_changes // []) as $rc
-  | [ $rc[]
-      | select(.type == "terraform_data" and .name == "active_slot")
-      | (.module_address // "") as $mod
-      | (.change.before.input // null) as $prev
-      | (.change.after.input // null) as $next
+  # Every module instance that has a marker or a password slot in the plan.
+  | [ $rc[] | select(marker or slot) | (.module_address // "") ] | unique
+  | [ .[] as $mod
+      | ([ $rc[] | select((.module_address // "") == $mod and marker) ] | first) as $marker
+      | ($marker.change.before.input // null) as $prev
+      | ($marker.change.after.input // null) as $next
       | [ $rc[]
-          | select((.module_address // "") == $mod
-                   and .type == "random_password" and .name == "slot"
-                   and replaced)
+          | select((.module_address // "") == $mod and slot and replaced)
           | .index ] as $rotated
+      | [ $rc[]
+          | select((.module_address // "") == $mod and slot
+                   and (.change.actions != ["no-op"]) and (.change.actions != ["read"]))
+          | .index ] as $touched
       | ($prev != null and $next != null and $prev != $next) as $swap
       | {
           module: (if $mod == "" then "(root module)" else $mod end),
@@ -56,7 +66,10 @@ report="$(jq -e -c --arg allow_active "$allow_active" '
           next: $next,
           rotated: $rotated,
           errors: (
-            [ if $swap and ($rotated | length) > 0 then
+            [ if $marker == null and ($touched | length) > 0 then
+                "changes password slot(s) \($touched | join(", ")) but the plan does not include terraform_data.active_slot, so the active slot cannot be checked (was -target used?); plan the whole module instead"
+              else empty end,
+              if $swap and ($rotated | length) > 0 then
                 "rotates slot(s) \($rotated | join(", ")) and swaps active slot \($prev) -> \($next) in the same plan; apply the rotation and the swap separately"
               else empty end,
               if ($swap | not) and $prev != null and ($rotated | index($prev)) and $allow_active != "true" then
