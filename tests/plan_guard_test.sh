@@ -4,7 +4,9 @@
 # Copies examples/basic into a temp dir, applies a baseline and then checks
 # the guard's verdict for each scenario against real plans, including AC7
 # (rotate + swap in one plan is rejected). Also walks the recommended
-# rotate -> swap flow through safe-apply.sh: two applies, as in AC5/AC8.
+# rotate -> swap flow through safe-apply.sh: two applies, as in AC5/AC8,
+# and checks that `-target` can neither bypass the guard nor desync the
+# outputs.
 #
 # Usage: tests/plan_guard_test.sh   (TERRAFORM=/path/to/terraform optional)
 set -euo pipefail
@@ -61,6 +63,15 @@ expect reject "-replace of the active slot from the CLI" \
   -var 'active_slot=a' -var 'slot_versions={a=0,b=0}' -replace='module.passwords.random_password.slot["a"]'
 ALLOW_ACTIVE_ROTATION=true expect accept "rotate the active slot with ALLOW_ACTIVE_ROTATION=true" \
   -var 'active_slot=a' -var 'slot_versions={a=1,b=0}'
+expect reject "-target: rotate the active slot without the marker in the plan" \
+  -var 'active_slot=a' -var 'slot_versions={a=1,b=0}' -target='module.passwords.random_password.slot["a"]'
+expect reject "-target: rotate backup and swap without the marker in the plan" \
+  -var 'active_slot=b' -var 'slot_versions={a=0,b=1}' -target='module.passwords.random_password.slot["b"]'
+expect reject "-target: rotate backup and swap with the marker in the plan" \
+  -var 'active_slot=b' -var 'slot_versions={a=0,b=1}' \
+  -target='module.passwords.random_password.slot["b"]' -target='module.passwords.terraform_data.active_slot'
+expect accept "-target on the marker only (plain swap)" \
+  -var 'active_slot=b' -var 'slot_versions={a=0,b=0}' -target='module.passwords.terraform_data.active_slot'
 
 # Recommended flow through safe-apply: rotate, then swap (two applies).
 active_before="$(output active_password)"
@@ -84,6 +95,16 @@ if AUTO_APPROVE=true "$safe_apply" -no-color -var 'active_slot=a' -var 'slot_ver
 else
   [[ "$(output active_slot)" == "b" ]] && pass "safe-apply refuses a rejected plan" || fail "state changed after rejected plan"
 fi
+
+# Even without the guard, a partial apply that skips the marker must not
+# promote a password: the roles follow the applied marker, so the outputs
+# stay consistent. Current state: slot b active, slot a backup.
+active_before="$(output active_password)"
+"$tf" apply -input=false -no-color -auto-approve \
+  -var 'active_slot=a' -var 'slot_versions={a=1,b=1}' \
+  -target='module.passwords.random_password.slot["a"]' >/dev/null 2>&1
+[[ "$(output active_slot)" == "b" && "$(output active_password)" == "$active_before" ]] \
+  && pass "targeted apply without the marker does not swap" || fail "targeted apply swapped or desynced the outputs"
 
 echo
 if [[ $failures -gt 0 ]]; then
