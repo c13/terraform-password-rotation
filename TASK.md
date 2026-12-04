@@ -57,6 +57,10 @@ The module must be **substrate agnostic**. It must not depend on any cloud provi
 
 ## 4. Suggested design
 
+> This is the initial sketch. The final design differs: rotation uses
+> per-slot versions instead of a single `backup_rotation_id`. See
+> [docs/decisions.md](docs/decisions.md) (ADR-002) for why.
+
 ### 4.1 Core idea: physical slots vs. logical roles
 Keep the **storage** separate from the **role**:
 
@@ -123,21 +127,25 @@ Terraform validation only sees the *new* inputs, not the previous ones, so "both
 ## 5. Deliverables
 
 ```
-terraform-dual-password/
-├── README.md                 # usage, design decisions, rotate/swap runbook, limitations
+terraform-password-rotation/
+├── README.md                     # usage, rotate/swap runbook, limitations
+├── docs/
+│   └── decisions.md              # design decisions and rejected alternatives
 ├── modules/
 │   └── dual-password/
-│       ├── versions.tf       # terraform >= 1.x, hashicorp/random pinned
+│       ├── versions.tf           # terraform >= 1.6, hashicorp/random pinned
 │       ├── variables.tf
 │       ├── main.tf
-│       └── outputs.tf
+│       ├── outputs.tf
+│       └── tests/
+│           └── dual_password.tftest.hcl   # `terraform test` covering AC1–AC6
 ├── examples/
-│   └── basic/
-│       └── main.tf           # calls the module, exposes outputs
+│   └── basic/                    # root module calling the module
 ├── scripts/
-│   └── guard.sh              # (bonus) rejects rotate+swap in one plan
+│   ├── plan-guard.sh             # (bonus) rejects rotate+swap in one plan
+│   └── safe-apply.sh             # plan -> guard -> apply
 └── tests/
-    └── dual_password.tftest.hcl   # `terraform test` covering AC1–AC7
+    └── plan_guard_test.sh        # guard end-to-end test (AC7)
 ```
 
 ---
@@ -152,8 +160,8 @@ terraform-dual-password/
 - [x] Check idempotency: second `apply` → `No changes.`
 - [x] Bonus: rotate + swap guard (`scripts/plan-guard.sh`, tested by `tests/plan_guard_test.sh`)
 - [x] `terraform test` file covering AC1–AC6 (use `command = apply` runs in sequence); AC7 is covered by the plan guard test
-- [ ] `terraform fmt -recursive` + `terraform validate` (optionally `tflint`)
-- [ ] README: how to rotate, how to swap, why ≤ 2 applies, known limitations
+- [x] `terraform fmt -recursive` + `terraform validate` (optionally `tflint`)
+- [x] README: how to rotate, how to swap, why ≤ 2 applies, known limitations
 
 ---
 
