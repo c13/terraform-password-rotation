@@ -44,10 +44,20 @@ expect() {
 
 output() { "$tf" output -raw "$1"; }
 
+# no_changes <description> [plan args...]: AC2, a plan reports "No changes."
+no_changes() {
+  local desc="$1" rc=0
+  shift
+  "$tf" plan -input=false -no-color -detailed-exitcode "$@" >/dev/null || rc=$?
+  [[ $rc -eq 0 ]] && pass "$desc" || fail "$desc (plan exit code $rc, want 0)"
+}
+
 "$tf" init -input=false -no-color >/dev/null
 
 # Baseline: initial creation passes the guard.
 AUTO_APPROVE=true "$safe_apply" -no-color >/dev/null && pass "initial create is accepted" || fail "initial create"
+no_changes "AC2: no changes after the initial create" \
+  -var 'active_slot=a' -var 'slot_versions={a=0,b=0}'
 
 expect accept "no-op plan" \
   -var 'active_slot=a' -var 'slot_versions={a=0,b=0}'
@@ -63,6 +73,10 @@ expect reject "-replace of the active slot from the CLI" \
   -var 'active_slot=a' -var 'slot_versions={a=0,b=0}' -replace='module.passwords.random_password.slot["a"]'
 ALLOW_ACTIVE_ROTATION=true expect accept "rotate the active slot with ALLOW_ACTIVE_ROTATION=true" \
   -var 'active_slot=a' -var 'slot_versions={a=1,b=0}'
+expect reject "destroy deletes both passwords" \
+  -destroy -var 'active_slot=a' -var 'slot_versions={a=0,b=0}'
+ALLOW_DESTROY=true expect accept "destroy with ALLOW_DESTROY=true" \
+  -destroy -var 'active_slot=a' -var 'slot_versions={a=0,b=0}'
 expect reject "-target: rotate the active slot without the marker in the plan" \
   -var 'active_slot=a' -var 'slot_versions={a=1,b=0}' -target='module.passwords.random_password.slot["a"]'
 expect reject "-target: rotate backup and swap without the marker in the plan" \
@@ -87,6 +101,8 @@ AUTO_APPROVE=true "$safe_apply" -no-color -var 'active_slot=b' -var 'slot_versio
   && pass "apply 2/2: rotated password promoted, old active kept as backup" || fail "apply 2/2: swap"
 
 expect accept "state is stable after rotate + swap" \
+  -var 'active_slot=b' -var 'slot_versions={a=0,b=1}'
+no_changes "AC2: no changes after rotate + swap" \
   -var 'active_slot=b' -var 'slot_versions={a=0,b=1}'
 
 # safe-apply must refuse to apply a rejected plan.
