@@ -150,7 +150,7 @@ terraform-dual-password/
 - [x] Backup-only rotation wiring (see §4.3), confirmed after a swap as well
 - [x] Mark outputs `sensitive = true`
 - [x] Check idempotency: second `apply` → `No changes.`
-- [ ] Bonus: rotate + swap guard (in Terraform or `scripts/guard.sh`)
+- [x] Bonus: rotate + swap guard (`scripts/plan-guard.sh`, tested by `tests/plan_guard_test.sh`)
 - [x] `terraform test` file covering AC1–AC6 (use `command = apply` runs in sequence); AC7 is covered by the plan guard test
 - [ ] `terraform fmt -recursive` + `terraform validate` (optionally `tflint`)
 - [ ] README: how to rotate, how to swap, why ≤ 2 applies, known limitations

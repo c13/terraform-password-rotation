@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Reject unsafe dual-password plans.
+#
+# Reads the JSON form of a saved plan (`terraform show -json <planfile>`)
+# from a file argument or stdin and checks every dual-password module
+# instance in it:
+#
+#   1. A plan must not rotate a password and swap the slots at the same
+#      time (bonus requirement / AC7).
+#   2. A plan must not regenerate the password in the active slot. Set
+#      ALLOW_ACTIVE_ROTATION=true to allow it on purpose (e.g. the active
+#      password leaked, or `length` was changed).
+#
+# Terraform cannot compare new inputs with previously applied ones at plan
+# time, but the plan JSON carries both the prior and the planned values,
+# so the check is done here.
+#
+# Exit codes: 0 = safe, 1 = rejected, 2 = usage or input error.
+#
+# The plan JSON contains the passwords in plain text: pipe it in, do not
+# write it to disk.
+#
+# Usage:
+#   terraform show -json tfplan | scripts/plan-guard.sh
+#   scripts/plan-guard.sh plan.json
+set -euo pipefail
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "plan-guard: jq is required" >&2
+  exit 2
+fi
+
+input="${1:--}"
+allow_active="${ALLOW_ACTIVE_ROTATION:-false}"
+
+# One object per dual-password module instance, identified by its
+# terraform_data.active_slot marker.
+report="$(jq -e -c --arg allow_active "$allow_active" '
+  def replaced: (.change.actions | index("delete")) and (.change.actions | index("create"));
+
+  (.resource_changes // []) as $rc
+  | [ $rc[]
+      | select(.type == "terraform_data" and .name == "active_slot")
+      | (.module_address // "") as $mod
+      | (.change.before.input // null) as $prev
+      | (.change.after.input // null) as $next
+      | [ $rc[]
+          | select((.module_address // "") == $mod
+                   and .type == "random_password" and .name == "slot"
+                   and replaced)
+          | .index ] as $rotated
+      | ($prev != null and $next != null and $prev != $next) as $swap
+      | {
+          module: (if $mod == "" then "(root module)" else $mod end),
+          prev: $prev,
+          next: $next,
+          rotated: $rotated,
+          errors: (
+            [ if $swap and ($rotated | length) > 0 then
+                "rotates slot(s) \($rotated | join(", ")) and swaps active slot \($prev) -> \($next) in the same plan; apply the rotation and the swap separately"
+              else empty end,
+              if ($swap | not) and $prev != null and ($rotated | index($prev)) and $allow_active != "true" then
+                "regenerates the ACTIVE password (slot \($prev)); rotate the backup slot instead, or set ALLOW_ACTIVE_ROTATION=true if this is intended"
+              else empty end
+            ]
+          )
+        }
+    ]
+' "$input")" || {
+  echo "plan-guard: could not parse plan JSON (expected output of \`terraform show -json <planfile>\`)" >&2
+  exit 2
+}
+
+if [[ "$(jq 'length' <<<"$report")" -eq 0 ]]; then
+  echo "plan-guard: no dual-password module found in plan, nothing to check"
+  exit 0
+fi
+
+jq -r '.[] |
+  "plan-guard: \(.module): active slot \(.prev // "(new)") -> \(.next // "(destroyed)"), rotated: \(if (.rotated | length) > 0 then (.rotated | join(", ")) else "none" end)"
+' <<<"$report"
+
+errors="$(jq -r '.[] | .module as $m | .errors[] | "plan-guard: REJECTED: \($m) \(.)"' <<<"$report")"
+if [[ -n "$errors" ]]; then
+  echo "$errors" >&2
+  exit 1
+fi
+
+echo "plan-guard: OK"
