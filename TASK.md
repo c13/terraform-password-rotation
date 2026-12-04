@@ -145,10 +145,10 @@ terraform-dual-password/
 ## 6. Implementation checklist
 
 - [x] Scaffold repo + `versions.tf` (pin Terraform and `hashicorp/random`)
-- [ ] Two `random_password` slots with per-slot `keepers`
-- [ ] `active_slot` input with validation; map the slots to the `active`/`backup` outputs
-- [ ] Backup-only rotation wiring (see §4.3), confirmed after a swap as well
-- [ ] Mark outputs `sensitive = true`
+- [x] Two `random_password` slots with per-slot `keepers`
+- [x] `active_slot` input with validation; map the slots to the `active`/`backup` outputs
+- [x] Backup-only rotation wiring (see §4.3), confirmed after a swap as well
+- [x] Mark outputs `sensitive = true`
 - [ ] Check idempotency: second `apply` → `No changes.`
 - [ ] Bonus: rotate + swap guard (in Terraform or `scripts/guard.sh`)
 - [ ] `terraform test` file covering AC1–AC7 (use `command = apply` runs in sequence)
