@@ -188,6 +188,11 @@ rotate → swap flow through `safe-apply.sh`.
   is rejected. Even without the guard, the outputs read the roles from the
   applied marker, so a targeted apply can't promote a password or leave
   `active_slot` and `active_password` out of sync.
+- **Destroy and rename.** Removing a module instance, `terraform destroy`,
+  or renaming the module (or its `for_each` key) without a `moved` block
+  deletes both passwords, and the next create replaces the active one.
+  The guard rejects such plans unless `ALLOW_DESTROY=true` is set. When
+  renaming, add a `moved { from = ..., to = ... }` block instead.
 - **`length` / `special` / `override_special` changes** regenerate both passwords, including the
   active one. The guard blocks this unless `ALLOW_ACTIVE_ROTATION=true` is
   set.

@@ -75,13 +75,19 @@ module makes this easy (`backup_slot` output), and ADR-003 catches mistakes.
 <planfile>` and rejects a plan that:
 
 1. replaces a password slot **and** changes the active slot (bonus
-   requirement), or
+   requirement),
 2. replaces the password in the **active** slot, unless
    `ALLOW_ACTIVE_ROTATION=true` is set on purpose (leaked password,
-   `length` change), or
+   `length` change),
 3. changes a password slot but does not contain the module's
    `terraform_data.active_slot` marker (a `-target` plan). Without the
-   marker the guard can't tell which slot is active, so it fails closed.
+   marker the guard can't tell which slot is active, so it fails closed,
+   or
+4. deletes a password slot without recreating it (destroy, a removed
+   module instance, a renamed module without `moved`), unless
+   `ALLOW_DESTROY=true` is set. Otherwise a rename would silently replace
+   the active password: the old instance is only deleted and the new one
+   only created, so neither looks like a rotation.
 
 `scripts/safe-apply.sh` runs plan → guard → apply of that same saved plan.
 
