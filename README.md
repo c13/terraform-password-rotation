@@ -153,8 +153,10 @@ ALLOW_ACTIVE_ROTATION=true ../../scripts/safe-apply.sh
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every
 push: `terraform fmt -recursive -check`, `terraform validate` for the module
-and the example, and `tflint` with the recommended ruleset
-([.tflint.hcl](.tflint.hcl)).
+and the example, `tflint` with the recommended ruleset
+([.tflint.hcl](.tflint.hcl)), `terraform test` and the plan guard
+end-to-end test. All jobs run without cloud credentials, because the
+module only uses the `random` provider.
 
 Locally:
 

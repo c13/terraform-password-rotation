@@ -75,3 +75,40 @@ jobs:
 
       - name: Lint
         run: tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+
+  test:
+    name: terraform test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modules/dual-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -backend=false -input=false
+
+      # AC1-AC6: create, idempotency, rotate, swap and their combinations.
+      - name: Test
+        run: terraform test
+
+  plan-guard:
+    name: plan guard e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      # AC7 against real plans, plus the rotate -> swap flow through
+      # scripts/safe-apply.sh. jq is preinstalled on ubuntu-latest.
+      - name: Run plan guard tests
+        run: tests/plan_guard_test.sh
