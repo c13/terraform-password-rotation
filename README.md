@@ -151,6 +151,13 @@ ALLOW_ACTIVE_ROTATION=true ../../scripts/safe-apply.sh
 
 ## Testing
 
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every
+push: `terraform fmt -recursive -check`, `terraform validate` for the module
+and the example, and `tflint` with the recommended ruleset
+([.tflint.hcl](.tflint.hcl)).
+
+Locally:
+
 ```bash
 # Module acceptance tests (create, idempotency, rotate, swap, combinations)
 cd modules/dual-password && terraform init && terraform test
