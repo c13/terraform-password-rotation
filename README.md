@@ -196,6 +196,10 @@ rotate → swap flow through `safe-apply.sh`.
 - **`length` / `special` / `override_special` changes** regenerate both passwords, including the
   active one. The guard blocks this unless `ALLOW_ACTIVE_ROTATION=true` is
   set.
+- **Special characters.** The provider's default special set includes
+  characters such as `@`, `:`, `?` and `#` that break URLs and connection
+  strings (DSNs) unless escaped. For such targets set `override_special`,
+  e.g. to the URL-safe `"-_.~"`.
 - **Delivery is out of scope.** The module only produces the values. Pushing
   them to a secret store or a target system is the consumer's job, through
   the outputs.
