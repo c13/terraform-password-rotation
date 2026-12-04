@@ -1,6 +1,6 @@
 output "active_password" {
   description = "The password currently in use."
-  value       = random_password.slot[var.active_slot].result
+  value       = random_password.slot[local.active_slot].result
   sensitive   = true
 }
 
@@ -12,7 +12,7 @@ output "backup_password" {
 
 output "active_slot" {
   description = "Physical slot (\"a\" or \"b\") holding the active password."
-  value       = terraform_data.active_slot.output
+  value       = local.active_slot
 }
 
 output "backup_slot" {
