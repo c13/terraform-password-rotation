@@ -14,6 +14,10 @@
 #      terraform_data.active_slot marker. Without it (e.g. `-target` on a
 #      slot) the guard cannot tell which slot is active, so it fails
 #      closed instead of letting the plan through.
+#   4. A plan must not delete a password slot without recreating it
+#      (`terraform destroy`, a removed module instance, or a renamed module
+#      without a `moved` block). The next create would silently replace the
+#      active password. Set ALLOW_DESTROY=true to allow it on purpose.
 #
 # Terraform cannot compare new inputs with previously applied ones at plan
 # time, but the plan JSON carries both the prior and the planned values,
@@ -36,10 +40,11 @@ fi
 
 input="${1:--}"
 allow_active="${ALLOW_ACTIVE_ROTATION:-false}"
+allow_destroy="${ALLOW_DESTROY:-false}"
 
 # One object per dual-password module instance, identified by its
 # terraform_data.active_slot marker or its random_password.slot resources.
-report="$(jq -e -c --arg allow_active "$allow_active" '
+report="$(jq -e -c --arg allow_active "$allow_active" --arg allow_destroy "$allow_destroy" '
   def replaced: (.change.actions | index("delete")) and (.change.actions | index("create"));
 
   def slot: .type == "random_password" and .name == "slot";
@@ -59,6 +64,9 @@ report="$(jq -e -c --arg allow_active "$allow_active" '
           | select((.module_address // "") == $mod and slot
                    and (.change.actions != ["no-op"]) and (.change.actions != ["read"]))
           | .index ] as $touched
+      | [ $rc[]
+          | select((.module_address // "") == $mod and slot and .change.actions == ["delete"])
+          | .index ] as $deleted
       | ($prev != null and $next != null and $prev != $next) as $swap
       | {
           module: (if $mod == "" then "(root module)" else $mod end),
@@ -66,7 +74,10 @@ report="$(jq -e -c --arg allow_active "$allow_active" '
           next: $next,
           rotated: $rotated,
           errors: (
-            [ if $marker == null and ($touched | length) > 0 then
+            [ if ($deleted | length) > 0 and $allow_destroy != "true" then
+                "deletes password slot(s) \($deleted | join(", ")) without recreating them (destroy, removed module instance, or renamed module without a moved block); set ALLOW_DESTROY=true if this is intended"
+              else empty end,
+              if $marker == null and ($touched | length) > 0 then
                 "changes password slot(s) \($touched | join(", ")) but the plan does not include terraform_data.active_slot, so the active slot cannot be checked (was -target used?); plan the whole module instead"
               else empty end,
               if $swap and ($rotated | length) > 0 then

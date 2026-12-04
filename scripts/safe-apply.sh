@@ -8,6 +8,7 @@
 #   TERRAFORM              terraform binary (default: terraform)
 #   AUTO_APPROVE=true      apply without asking
 #   ALLOW_ACTIVE_ROTATION  passed through to plan-guard.sh
+#   ALLOW_DESTROY          passed through to plan-guard.sh
 #
 # The saved plan and its JSON contain the passwords in plain text, so the
 # plan lives in a private temp dir that is removed on exit, and the JSON
