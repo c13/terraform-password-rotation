@@ -49,7 +49,8 @@ are in [docs/decisions.md](docs/decisions.md).
 
 ```hcl
 module "db_password" {
-  source = "github.com/c13/terraform-password-rotation//modules/dual-password"
+  # Pin a release tag (or a commit SHA) so upgrades are explicit.
+  source = "github.com/c13/terraform-password-rotation//modules/dual-password?ref=v1.0.0"
 
   active_slot   = var.active_slot
   slot_versions = var.slot_versions
@@ -76,7 +77,7 @@ A complete root module is in [examples/basic](examples/basic).
 | `slot_versions`    | `map(number)` | `{ a = 0, b = 0 }` | Generation per slot. Bump the backup slot's version to rotate it.           |
 | `length`           | `number`      | `32`               | Password length (>= 16). Changing it regenerates **both** passwords.        |
 | `special`          | `bool`        | `true`             | Include special characters. Changing it regenerates **both** passwords.     |
-| `override_special` | `string`      | `null`             | Custom set of special characters.                                           |
+| `override_special` | `string`      | `null`             | Custom set of special characters. Changing it regenerates **both** passwords. |
 
 ### Outputs
 
@@ -182,7 +183,12 @@ rotate → swap flow through `safe-apply.sh`.
   dir and never writes the JSON to disk. Don't store plan artifacts in CI.
 - **The guard is opt-in.** A plain `terraform apply` bypasses it, so make
   it a required pipeline step.
-- **`length` / `special` changes** regenerate both passwords, including the
+- **Partial plans (`-target`).** The guard fails closed: a plan that changes
+  a password slot without the module's `terraform_data.active_slot` marker
+  is rejected. Even without the guard, the outputs read the roles from the
+  applied marker, so a targeted apply can't promote a password or leave
+  `active_slot` and `active_password` out of sync.
+- **`length` / `special` / `override_special` changes** regenerate both passwords, including the
   active one. The guard blocks this unless `ALLOW_ACTIVE_ROTATION=true` is
   set.
 - **Delivery is out of scope.** The module only produces the values. Pushing

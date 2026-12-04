@@ -78,7 +78,10 @@ module makes this easy (`backup_slot` output), and ADR-003 catches mistakes.
    requirement), or
 2. replaces the password in the **active** slot, unless
    `ALLOW_ACTIVE_ROTATION=true` is set on purpose (leaked password,
-   `length` change).
+   `length` change), or
+3. changes a password slot but does not contain the module's
+   `terraform_data.active_slot` marker (a `-target` plan). Without the
+   marker the guard can't tell which slot is active, so it fails closed.
 
 `scripts/safe-apply.sh` runs plan → guard → apply of that same saved plan.
 
@@ -94,6 +97,14 @@ exact there. The task allows an external tool for this.
 A swap therefore shows up in the plan as a resource change with `before`
 and `after` values. The guard groups by `module_address`, so several
 module instances in one root are checked independently.
+
+**Roles follow the applied marker.** The outputs pick the active and the
+backup slot from `terraform_data.active_slot.output`, not from
+`var.active_slot`. A swap takes effect only when the marker is applied, so
+a partial apply that skips it (`-target` on a slot, with or without the
+guard) can't promote a password or report a different `active_slot` than
+the slot `active_password` comes from. The cost: during a swap the role
+outputs are unknown in the plan and known after apply.
 
 **Trade-offs.**
 - A plain `terraform apply` skips the guard. In a pipeline, the guard

@@ -56,7 +56,7 @@ variable "special" {
 }
 
 variable "override_special" {
-  description = "Custom set of special characters, e.g. to fit a target system's rules. null keeps the provider default."
+  description = "Custom set of special characters, e.g. to fit a target system's rules. null keeps the provider default. Changing it regenerates both passwords."
   type        = string
   default     = null
 }
