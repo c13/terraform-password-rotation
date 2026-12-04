@@ -9,6 +9,7 @@
 *.tfstate
 *.tfstate.*
 *.tfplan
+.terraform.lock.hcl
 crash.log
 crash.*.log
 override.tf
@@ -20,3 +21,6 @@ terraform.rc
 
 # Claude Code (personal settings)
 .claude/settings.local.json
+
+# Local tooling (terraform binary, provider mirror)
+.tools/

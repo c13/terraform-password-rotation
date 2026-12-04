@@ -144,7 +144,7 @@ terraform-dual-password/
 
 ## 6. Implementation checklist
 
-- [ ] Scaffold repo + `versions.tf` (pin Terraform and `hashicorp/random`)
+- [x] Scaffold repo + `versions.tf` (pin Terraform and `hashicorp/random`)
 - [ ] Two `random_password` slots with per-slot `keepers`
 - [ ] `active_slot` input with validation; map the slots to the `active`/`backup` outputs
 - [ ] Backup-only rotation wiring (see §4.3), confirmed after a swap as well
